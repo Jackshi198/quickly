@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html lang="zh-TW" class="h-full select-none">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>英打快手：星際大戰 X-Wing 戰機防衛版 | Typing Blaster: Star Wars Realistic Edition</title>
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        orbitron: ['Orbitron', 'sans-serif'],
+                        sans: ['Inter', 'Microsoft JhengHei', 'sans-serif'],
+                    },
+                    colors: {
+                        capsule: {
+                            dark: '#01030a',
+                            gold: '#ffe81f',
+                            cyan: '#00f0ff',
+                            magenta: '#ff007f',
+                            purple: '#7000ff'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Orbitron:wght@600;800;900&display=swap" rel="stylesheet">
+
+    <!-- Three.js Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #01030a;
+            color: #f8fafc;
+        }
+
+        #canvas-container {
+            position: absolute;
+            inset: 0;
+            z-index: 0;
+        }
+
+        /* Glassmorphic Sci-Fi Cyberpunk HUD */
+        .capsule-hud {
+            background: rgba(2, 6, 23, 0.75);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(0, 240, 255, 0.35);
+            box-shadow: 0 0 30px rgba(0, 240, 255, 0.15), inset 0 0 20px rgba(112, 0, 255, 0.15);
+        }
+
+        .hud-btn {
+            background: linear-gradient(135deg, rgba(0, 240, 255, 0.25) 0%, rgba(112, 0, 255, 0.35) 100%);
+            border: 1px solid rgba(0, 240, 255, 0.6);
+            transition: all 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .hud-btn:hover {
+            background: linear-gradient(135deg, rgba(0, 240, 255, 0.75) 0%, rgba(255, 0, 127, 0.85) 100%);
+            border-color: #ffe81f;
+            box-shadow: 0 0 25px rgba(0, 240, 255, 0.7);
+            transform: translateY(-2px) scale(1.02);
+        }
+
+        .hud-btn.active {
+            background: rgba(255, 232, 31, 0.2);
+            border-color: #ffe81f;
+            box-shadow: 0 0 30px rgba(255, 232, 31, 0.7);
+            color: #ffe81f;
+        }
+
+        .text-neon-cyan {
+            color: #00f0ff;
+            text-shadow: 0 0 14px rgba(0, 240, 255, 0.8);
+        }
+
+        .text-neon-gold {
+            color: #ffe81f;
+            text-shadow: 0 0 14px rgba(255, 232, 31, 0.8);
+        }
+
+        /* Screen Red Flashing Alert Overlay */
+        @keyframes damagePulse {
+            0% { opacity: 0.9; }
+            100% { opacity: 0; }
+        }
+
+        .damage-overlay {
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(circle, rgba(255, 0, 127, 0.15) 0%, rgba(239, 68, 68, 0.65) 100%);
+            pointer-events: none;
+            z-index: 10;
+            opacity: 0;
+        }
+
+        .damage-overlay.active {
+            animation: damagePulse 0.5s cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
+        }
+
+        /* Combo Popup Animation */
+        @keyframes comboPop {
+            0% { transform: scale(0.3) rotate(-5deg); opacity: 0; }
+            50% { transform: scale(1.3) rotate(2deg); opacity: 1; }
+            100% { transform: scale(1) rotate(0deg); opacity: 0; }
+        }
+
+        .combo-text {
+            animation: comboPop 0.85s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="h-full flex flex-col font-sans">
+
+    <!-- 3D WebGL Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Shield Breach Damage Flash -->
+    <div id="damage-overlay" class="damage-overlay"></div>
+
+    <!-- Dynamic Combo Streak Banner -->
+    <div id="combo-container" class="fixed top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none z-20 text-center hidden">
+        <div id="combo-val" class="text-5xl md:text-7xl font-black font-orbitron text-neon-gold drop-shadow-[0_0_35px_rgba(255,232,31,0.95)]">
+            5x COMBO!
+        </div>
+        <div class="text-xs md:text-base text-cyan-300 tracking-widest uppercase font-bold mt-1 bg-black/60 px-4 py-1 rounded-full border border-cyan-400/30 backdrop-blur-md">
+            🔥 戰術連擊火力加倍 Multiplier Active!
+        </div>
+    </div>
+
+    <!-- HUD Overlay Header -->
+    <div class="relative z-10 flex flex-col h-full justify-between pointer-events-none p-4 md:p-6">
+        
+        <!-- Top Dashboard -->
+        <header class="w-full max-w-6xl mx-auto flex flex-col gap-3">
+            <div class="flex justify-between items-center border-b border-cyan-500/30 pb-2">
+                <div class="flex items-center gap-3">
+                    <div class="w-3 h-3 rounded-full bg-cyan-400 animate-ping"></div>
+                    <div>
+                        <span class="text-xs font-orbitron font-extrabold tracking-widest text-amber-400 uppercase">
+                            Star Wars X-Wing Fighter Defense
+                        </span>
+                        <h1 class="text-2xl md:text-3xl font-black text-white font-orbitron tracking-tight text-neon-cyan flex items-center gap-2">
+                            英打快手 <span class="text-amber-400 text-sm md:text-lg font-bold">X-Wing 星戰版</span>
+                        </h1>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-3">
+                    <button id="btn-pause" class="pointer-events-auto px-4 py-1.5 rounded-xl border border-cyan-400/50 bg-slate-950/80 hover:bg-cyan-950/70 text-xs font-orbitron text-cyan-300 transition shadow-lg shadow-cyan-500/20">
+                        PAUSE [ESC]
+                    </button>
+                </div>
+            </div>
+
+            <!-- Real-time HUD Dashboard -->
+            <div class="capsule-hud rounded-2xl p-3 md:p-4 grid grid-cols-5 gap-2 md:gap-4 text-center pointer-events-auto">
+                <div class="border-r border-cyan-500/20">
+                    <div class="text-xs text-slate-400 mb-0.5 font-semibold">擊滅得分</div>
+                    <div id="ui-score" class="text-xl md:text-3xl font-orbitron font-black text-neon-gold">0</div>
+                </div>
+                <div class="border-r border-cyan-500/20">
+                    <div class="text-xs text-slate-400 mb-0.5 font-semibold font-orbitron">COMBO</div>
+                    <div id="ui-combo" class="text-xl md:text-3xl font-orbitron font-black text-cyan-400">0x</div>
+                </div>
+                <div class="border-r border-cyan-500/20">
+                    <div class="text-xs text-slate-400 mb-0.5 font-semibold">巡航難度</div>
+                    <div id="ui-difficulty" class="text-sm md:text-lg font-orbitron font-bold mt-1">
+                        <span id="diff-tag" class="text-emerald-400">新手</span>
+                    </div>
+                </div>
+                <div class="border-r border-cyan-500/20">
+                    <div class="text-xs text-slate-400 mb-0.5 font-semibold">護盾防線損毀</div>
+                    <div id="ui-dropped" class="text-lg md:text-2xl font-orbitron font-black text-rose-400">0 / 10</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-400 mb-0.5 font-semibold">最高銀河戰功</div>
+                    <div id="ui-best-score" class="text-xl md:text-3xl font-orbitron font-black text-yellow-300">0</div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Bottom Controls Prompt -->
+        <div class="text-center pointer-events-none mb-1">
+            <span class="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-slate-950/80 border border-cyan-400/40 text-xs md:text-sm text-cyan-200 font-mono tracking-wider backdrop-blur-md shadow-lg shadow-cyan-500/20">
+                🚀 <span class="text-amber-300 font-bold font-orbitron">VR 沉浸視差</span>：移動滑鼠視角傾斜 • 按下敵方太空艙對應的 <span class="text-amber-300 font-bold font-orbitron">[英文字母鍵]</span> 機身旋轉對準並斜向發射雷射！
+            </span>
+        </div>
+    </div>
+
+    <!-- Modal 1: Start Game & Settings -->
+    <div id="start-modal" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+        <div class="capsule-hud w-full max-w-xl rounded-3xl p-6 md:p-8 text-center shadow-2xl relative border-2 border-cyan-400/60">
+            <div class="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-b from-cyan-500/20 to-purple-600/30 rounded-2xl mb-3 border border-cyan-400/50 shadow-lg shadow-cyan-500/30">
+                <svg class="w-10 h-10 text-amber-300 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>
+                </svg>
+            </div>
+            
+            <span class="text-xs font-bold uppercase tracking-widest text-cyan-400 font-orbitron">Space Perspective Capsule Typing Defense</span>
+            <h2 class="text-3xl md:text-4xl font-black text-white font-orbitron text-neon-gold mt-1 mb-3">
+                宇宙艙國度
+            </h2>
+            
+            <div class="text-xs md:text-sm text-slate-300 mb-6 leading-relaxed bg-slate-950/80 p-4 rounded-2xl border border-slate-800 text-left space-y-2.5">
+                <p>🚀 <strong class="text-cyan-300">星際大戰 X-Wing 戰機：</strong> 精密打造經典 Rebel T-65 X-Wing 戰鬥機，具備四翼 S-foil 攻擊型態、4 支長程雷射砲與藍色離子推進器！</p>
+                <p>🛸 <strong class="text-amber-300">防護敵艦標籤：</strong> 輕巧動態波浪漂移敵艦，上浮高對比深底彩框英文字母標籤，文字清晰不佔空間！</p>
+                <p>💥 <strong class="text-rose-300">雙重紅色星戰雷射：</strong> 輸入英文字母，戰機轉向瞄準目標，由翼尖擊出鮮紅雷射光束與炸裂火花衝擊波！</p>
+            </div>
+
+            <!-- Mode Selector -->
+            <div class="grid grid-cols-2 gap-4 mb-6">
+                <button id="btn-mode-easy" class="hud-btn active py-4 px-4 rounded-2xl flex flex-col items-center justify-center">
+                    <span class="font-bold text-base md:text-lg font-orbitron">新手 (Novice)</span>
+                    <span class="text-xs opacity-80 mt-1">巡航速度適中・平緩飄移</span>
+                </button>
+                <button id="btn-mode-hard" class="hud-btn py-4 px-4 rounded-2xl flex flex-col items-center justify-center text-slate-300">
+                    <span class="font-bold text-base md:text-lg font-orbitron">王牌 (Ace Pilot)</span>
+                    <span class="text-xs opacity-80 mt-1">艦隊密集突擊・高速狂飆</span>
+                </button>
+            </div>
+
+            <button id="btn-start-game" class="w-full py-4 bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-slate-950 font-black font-orbitron text-lg tracking-wider rounded-2xl shadow-xl shadow-amber-400/40 transform hover:-translate-y-0.5 transition active:translate-y-0">
+                啟動引擎！進入 VR 宇宙艙戰場
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal 2: Game Over Screen -->
+    <div id="gameover-modal" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-black/90 backdrop-blur-lg hidden">
+        <div class="capsule-hud w-full max-w-md rounded-3xl p-6 md:p-8 text-center shadow-2xl border-2 border-rose-500/60">
+            <div class="inline-flex items-center justify-center w-16 h-16 bg-rose-500/20 rounded-2xl mb-3 border border-rose-500/40 shadow-lg shadow-rose-500/30">
+                <svg class="w-10 h-10 text-rose-400 animate-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                </svg>
+            </div>
+
+            <h2 class="text-3xl md:text-4xl font-black text-rose-400 font-orbitron mb-1">防衛基地淪陷</h2>
+            <p class="text-xs text-slate-400 mb-5 font-mono">Defense Line Shield Overwhelmed</p>
+
+            <div class="bg-slate-950/80 rounded-2xl p-4 mb-6 border border-slate-800 grid grid-cols-2 gap-4">
+                <div class="border-r border-slate-800">
+                    <div class="text-xs text-slate-400 mb-1">本次擊滅戰力</div>
+                    <div id="final-score" class="text-3xl font-orbitron font-black text-neon-gold">0</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-400 mb-1">最高星系紀錄</div>
+                    <div id="final-best" class="text-3xl font-orbitron font-black text-cyan-400">0</div>
+                </div>
+            </div>
+
+            <button id="btn-restart" class="w-full py-4 bg-gradient-to-r from-cyan-400 via-blue-500 to-purple-600 hover:from-cyan-300 hover:to-blue-400 text-white font-black font-orbitron tracking-wider rounded-2xl shadow-xl shadow-cyan-500/40 transform hover:-translate-y-0.5 transition">
+                重組防衛艙 再度出擊
+            </button>
+        </div>
+    </div>
+
+    <!-- Main Game Engine Script -->
+    <script>
+        /**
+         * Web Audio API Synthesizer (Zero External Audio Dependencies)
+         */
+        class SoundFXEngine {
+            constructor() {
+                this.ctx = null;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioCtx();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            // Laser Fire Sound (Dual angled pew-pew sweep)
+            playLaser() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                
+                [0, 0.04].forEach((delay) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(1400, now + delay);
+                    osc.frequency.exponentialRampToValueAtTime(110, now + delay + 0.12);
+
+                    gain.gain.setValueAtTime(0.25, now + delay);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.12);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+
+                    osc.start(now + delay);
+                    osc.stop(now + delay + 0.12);
+                });
+            }
+
+            // Deep Explosion Sound (Sub-bass rumble + filtered white noise)
+            playExplosion() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                
+                // Low sub-bass drop
+                const subOsc = this.ctx.createOscillator();
+                const subGain = this.ctx.createGain();
+                subOsc.type = 'triangle';
+                subOsc.frequency.setValueAtTime(170, now);
+                subOsc.frequency.exponentialRampToValueAtTime(25, now + 0.45);
+
+                subGain.gain.setValueAtTime(0.65, now);
+                subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+                subOsc.connect(subGain);
+                subGain.connect(this.ctx.destination);
+                subOsc.start(now);
+                subOsc.stop(now + 0.45);
+
+                // Noise burst
+                const bufferSize = this.ctx.sampleRate * 0.35;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const output = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    output[i] = Math.random() * 2 - 1;
+                }
+
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(1100, now);
+                filter.frequency.linearRampToValueAtTime(40, now + 0.35);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.6, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                noise.start(now);
+                noise.stop(now + 0.35);
+            }
+
+            // Shield Breach Alert Sound
+            playBreach() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(320, now);
+                osc.frequency.setValueAtTime(160, now + 0.12);
+
+                gain.gain.setValueAtTime(0.35, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc.start(now);
+                osc.stop(now + 0.35);
+            }
+
+            // Combo Victory Tone Arpeggio
+            playComboChime() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const notes = [523.25, 659.25, 783.99, 1046.50];
+                notes.forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.05);
+
+                    gain.gain.setValueAtTime(0.2, now + idx * 0.05);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.05 + 0.2);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+
+                    osc.start(now + idx * 0.05);
+                    osc.stop(now + idx * 0.05 + 0.2);
+                });
+            }
+        }
+
+        const sfx = new SoundFXEngine();
+
+        /**
+         * Global Game State & Config
+         */
+        const GAME_CONFIG = {
+            maxDropped: 10,
+            easy: { spawnInterval: 1600, speedMin: 2.8, speedMax: 4.5, driftAmp: 2.2, label: '新手' },
+            hard: { spawnInterval: 850, speedMin: 5.2, speedMax: 8.5, driftAmp: 3.8, label: '王牌' }
+        };
+
+        let currentMode = 'easy';
+        let isPlaying = false;
+        let isPaused = false;
+        let score = 0;
+        let comboStreak = 0;
+        let droppedCount = 0;
+        let bestScore = parseInt(localStorage.getItem('vr_typing_blaster_best') || '0', 10);
+
+        let enemyList = [];
+        let laserList = [];
+        let particleList = [];
+        let debrisList = [];
+        let lastSpawnTime = 0;
+        let cameraShake = 0;
+
+        // Interactive 3D Parallax Tracking
+        let mouseX = 0;
+        let mouseY = 0;
+        let targetCamX = 0;
+        let targetCamY = 0;
+
+        // UI Element References
+        const uiScore = document.getElementById('ui-score');
+        const uiCombo = document.getElementById('ui-combo');
+        const uiDropped = document.getElementById('ui-dropped');
+        const uiBestScore = document.getElementById('ui-best-score');
+        const uiDiffTag = document.getElementById('diff-tag');
+        const startModal = document.getElementById('start-modal');
+        const gameoverModal = document.getElementById('gameover-modal');
+        const btnModeEasy = document.getElementById('btn-mode-easy');
+        const btnModeHard = document.getElementById('btn-mode-hard');
+        const btnStartGame = document.getElementById('btn-start-game');
+        const btnRestart = document.getElementById('btn-restart');
+        const btnPause = document.getElementById('btn-pause');
+        const finalScore = document.getElementById('final-score');
+        const finalBest = document.getElementById('final-best');
+        const damageOverlay = document.getElementById('damage-overlay');
+        const comboContainer = document.getElementById('combo-container');
+        const comboVal = document.getElementById('combo-val');
+
+        uiBestScore.textContent = bestScore;
+
+        window.addEventListener('mousemove', (e) => {
+            mouseX = (e.clientX / window.innerWidth) * 2 - 1;
+            mouseY = -(e.clientY / window.innerHeight) * 2 + 1;
+        });
+
+        // -------------------------------------------------------------
+        // Three.js Scene, Camera, Lighting & Background Setup
+        // -------------------------------------------------------------
+        const defenseLineY = -8.5;
+        const container = document.getElementById('canvas-container');
+
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x01030a, 0.003);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, -1, 24);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.25;
+        container.appendChild(renderer.domElement);
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0xdbeafe, 1.2);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 2.5);
+        dirLight.position.set(10, 25, 15);
+        scene.add(dirLight);
+
+        const pointLight = new THREE.PointLight(0x00f0ff, 3.0, 40);
+        pointLight.position.set(0, defenseLineY, 5);
+        scene.add(pointLight);
+
+        // 1. Hyperspace Warp Speed Starfield
+        const streakCount = 1800;
+        const streakGeo = new THREE.BufferGeometry();
+        const streakPositions = new Float32Array(streakCount * 3);
+        const streakVel = new Float32Array(streakCount);
+
+        for (let i = 0; i < streakCount; i++) {
+            streakPositions[i * 3] = (Math.random() - 0.5) * 160;
+            streakPositions[i * 3 + 1] = (Math.random() - 0.5) * 120;
+            streakPositions[i * 3 + 2] = -Math.random() * 400;
+            streakVel[i] = 1.8 + Math.random() * 3.5;
+        }
+        streakGeo.setAttribute('position', new THREE.BufferAttribute(streakPositions, 3));
+        const streakMat = new THREE.PointsMaterial({
+            color: 0x93c5fd,
+            size: 0.7,
+            transparent: true,
+            opacity: 0.85,
+            blending: THREE.AdditiveBlending
+        });
+        const starfield = new THREE.Points(streakGeo, streakMat);
+        scene.add(starfield);
+
+        // 3. Defense Line Holographic Grid
+        const gridGeo = new THREE.PlaneGeometry(60, 4);
+        const gridMat = new THREE.MeshBasicMaterial({
+            color: 0x00f0ff,
+            side: THREE.DoubleSide,
+            wireframe: true,
+            transparent: true,
+            opacity: 0.25
+        });
+        const gridMesh = new THREE.Mesh(gridGeo, gridMat);
+        gridMesh.position.set(0, defenseLineY - 1.0, 0);
+        gridMesh.rotation.x = Math.PI / 3;
+        scene.add(gridMesh);
+
+        const beamGeo = new THREE.CylinderGeometry(0.08, 0.08, 50);
+        const beamMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
+        const beamMesh = new THREE.Mesh(beamGeo, beamMat);
+        beamMesh.rotation.z = Math.PI / 2;
+        beamMesh.position.set(0, defenseLineY, 0);
+        scene.add(beamMesh);
+
+        // -------------------------------------------------------------
+        // Space Perspective Capsule Pod & Star Wars X-Wing Generator
+        // -------------------------------------------------------------
+        function createXWingStarfighter() {
+            const xwingGroup = new THREE.Group();
+
+            // Materials
+            const hullMat = new THREE.MeshStandardMaterial({
+                color: 0xe2e8f0, // Silver Gray Hull Paint
+                metalness: 0.75,
+                roughness: 0.3
+            });
+
+            const darkMetalMat = new THREE.MeshStandardMaterial({
+                color: 0x334155,
+                metalness: 0.85,
+                roughness: 0.2
+            });
+
+            const redMarkingMat = new THREE.MeshBasicMaterial({
+                color: 0xef4444 // Rebel Red / Orange Stripe
+            });
+
+            const canopyGlassMat = new THREE.MeshPhysicalMaterial({
+                color: 0x020617,
+                roughness: 0.08,
+                metalness: 0.95,
+                transmission: 0.9,
+                transparent: true,
+                opacity: 0.88
+            });
+
+            const laserGlowMat = new THREE.MeshBasicMaterial({ color: 0xff0044 });
+            const engineGlowMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
+
+            // 1. Tapered Nose & Fuselage Body
+            const noseGeo = new THREE.ConeGeometry(0.35, 2.4, 8);
+            const nose = new THREE.Mesh(noseGeo, hullMat);
+            nose.rotation.x = -Math.PI / 2;
+            nose.position.set(0, 0, -1.8);
+            xwingGroup.add(nose);
+
+            const bodyGeo = new THREE.BoxGeometry(0.68, 0.52, 2.5);
+            const body = new THREE.Mesh(bodyGeo, hullMat);
+            body.position.set(0, 0, 0.2);
+            xwingGroup.add(body);
+
+            // Rebel Racing Stripes
+            const stripeGeo = new THREE.BoxGeometry(0.7, 0.08, 1.3);
+            const stripe = new THREE.Mesh(stripeGeo, redMarkingMat);
+            stripe.position.set(0, 0.18, -0.3);
+            xwingGroup.add(stripe);
+
+            // Cockpit Canopy
+            const canopyGeo = new THREE.SphereGeometry(0.3, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+            const canopy = new THREE.Mesh(canopyGeo, canopyGlassMat);
+            canopy.scale.set(0.9, 0.85, 2.1);
+            canopy.position.set(0, 0.28, -0.2);
+            xwingGroup.add(canopy);
+
+            // 2. Four S-Foil Wings (X Formation)
+            const wingConfigs = [
+                { rotZ: 0.22, posX: -1.35, posY: 0.32 },  // Top Left
+                { rotZ: -0.22, posX: 1.35, posY: 0.32 },  // Top Right
+                { rotZ: -0.22, posX: -1.35, posY: -0.32 }, // Bottom Left
+                { rotZ: 0.22, posX: 1.35, posY: -0.32 }   // Bottom Right
+            ];
+
+            wingConfigs.forEach((wp) => {
+                const wingGroup = new THREE.Group();
+
+                // Main Wing Blade
+                const wingPanelGeo = new THREE.BoxGeometry(1.85, 0.05, 0.75);
+                const wingPanel = new THREE.Mesh(wingPanelGeo, hullMat);
+                wingGroup.add(wingPanel);
+
+                // Wing Red Stripe
+                const wStripeGeo = new THREE.BoxGeometry(1.2, 0.06, 0.18);
+                const wStripe = new THREE.Mesh(wStripeGeo, redMarkingMat);
+                wStripe.position.set(0, 0.01, -0.15);
+                wingGroup.add(wStripe);
+
+                // Engine Nacelle Cylinder
+                const engineGeo = new THREE.CylinderGeometry(0.22, 0.19, 1.5, 16);
+                const engine = new THREE.Mesh(engineGeo, darkMetalMat);
+                engine.rotation.x = Math.PI / 2;
+                engine.position.set(wp.posX > 0 ? -0.85 : 0.85, 0, 0.25);
+                wingGroup.add(engine);
+
+                // Blue Ion Thruster Plasma Exhaust
+                const exhaustGeo = new THREE.ConeGeometry(0.18, 0.45, 12);
+                const exhaust = new THREE.Mesh(exhaustGeo, engineGlowMat);
+                exhaust.rotation.x = -Math.PI / 2;
+                exhaust.position.set(wp.posX > 0 ? -0.85 : 0.85, 0, 1.05);
+                wingGroup.add(exhaust);
+
+                // Laser Cannon Barrel
+                const cannonBaseGeo = new THREE.CylinderGeometry(0.055, 0.055, 1.8, 12);
+                const cannonBase = new THREE.Mesh(cannonBaseGeo, darkMetalMat);
+                cannonBase.rotation.x = Math.PI / 2;
+                cannonBase.position.set(wp.posX > 0 ? 0.92 : -0.92, 0, -0.7);
+                wingGroup.add(cannonBase);
+
+                // Laser Tip Suppressor
+                const tipGeo = new THREE.CylinderGeometry(0.07, 0.07, 0.18, 12);
+                const tip = new THREE.Mesh(tipGeo, laserGlowMat);
+                tip.rotation.x = Math.PI / 2;
+                tip.position.set(wp.posX > 0 ? 0.92 : -0.92, 0, -1.55);
+                wingGroup.add(tip);
+
+                wingGroup.position.set(wp.posX / 1.8, wp.posY, 0.2);
+                wingGroup.rotation.z = wp.rotZ;
+
+                xwingGroup.add(wingGroup);
+            });
+
+            // Compact Scale for optimal view
+            xwingGroup.scale.set(0.65, 0.65, 0.65);
+            return xwingGroup;
+        }
+
+        function createSpaceCapsuleMesh(isPlayer = false, variant = 0) {
+            if (isPlayer) {
+                return createXWingStarfighter();
+            }
+
+            const podGroup = new THREE.Group();
+
+            // Materials
+            const whiteHullMat = new THREE.MeshStandardMaterial({
+                color: 0xf8fafc,
+                metalness: 0.65,
+                roughness: 0.22
+            });
+
+            const windowGlassMat = new THREE.MeshPhysicalMaterial({
+                color: 0x020617,
+                roughness: 0.08,
+                metalness: 0.9,
+                transmission: 0.9,
+                transparent: true,
+                opacity: 0.92
+            });
+
+            const accentColor = [0xef4444, 0xff007f, 0xa855f7][variant % 3];
+            const accentMat = new THREE.MeshBasicMaterial({ color: accentColor });
+
+            // 1. Upper Smooth Dome
+            const topDomeGeo = new THREE.SphereGeometry(0.75, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2.3);
+            const topDome = new THREE.Mesh(topDomeGeo, whiteHullMat);
+            topDome.scale.set(1.0, 0.7, 1.0);
+            podGroup.add(topDome);
+
+            // 2. Middle Window Band
+            const windowBandGeo = new THREE.CylinderGeometry(0.74, 0.74, 0.45, 32, 1, true);
+            const windowBand = new THREE.Mesh(windowBandGeo, windowGlassMat);
+            windowBand.position.y = -0.22;
+            podGroup.add(windowBand);
+
+            // 3. Lower Base
+            const botBaseGeo = new THREE.CylinderGeometry(0.73, 0.25, 0.42, 32);
+            const botBase = new THREE.Mesh(botBaseGeo, whiteHullMat);
+            botBase.position.y = -0.65;
+            podGroup.add(botBase);
+
+            // 4. Glowing Accent Ring Lights
+            const ringGeo = new THREE.TorusGeometry(0.75, 0.025, 12, 32);
+            const topRing = new THREE.Mesh(ringGeo, accentMat);
+            topRing.position.y = 0.0;
+            topRing.rotation.x = Math.PI / 2;
+            podGroup.add(topRing);
+
+            // Compact Scale for enemies
+            const scale = 0.36 + Math.random() * 0.06;
+            podGroup.scale.set(scale, scale, scale);
+
+            return podGroup;
+        }
+
+        const playerCraft = createSpaceCapsuleMesh(true);
+        playerCraft.position.set(0, defenseLineY + 1.0, 0);
+        scene.add(playerCraft);
+
+        // -------------------------------------------------------------
+        // Anti-Obstruction Holographic Letter Badges
+        // -------------------------------------------------------------
+        const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+        function createLetterBadge(letter) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+
+            // Dark Anti-Glare Circular Disc
+            ctx.beginPath();
+            ctx.arc(64, 64, 52, 0, Math.PI * 2);
+            ctx.fillStyle = '#020617';
+            ctx.fill();
+            ctx.lineWidth = 7;
+            ctx.strokeStyle = '#ffe81f';
+            ctx.stroke();
+
+            // Inner Neon Ring Accent
+            ctx.beginPath();
+            ctx.arc(64, 64, 44, 0, Math.PI * 2);
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#00f0ff';
+            ctx.stroke();
+
+            // High Contrast Bold White Letter with Shadow
+            ctx.font = '900 68px Orbitron, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            ctx.lineWidth = 10;
+            ctx.strokeStyle = '#000000';
+            ctx.strokeText(letter, 64, 66);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.shadowColor = '#ffe81f';
+            ctx.shadowBlur = 15;
+            ctx.fillText(letter, 64, 66);
+
+            const texture = new THREE.CanvasTexture(canvas);
+            const spriteMat = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+            const sprite = new THREE.Sprite(spriteMat);
+            sprite.scale.set(2.6, 2.6, 1);
+            sprite.renderOrder = 999;
+            return sprite;
+        }
+
+        function createEnemySpaceship(letter, speed, driftAmp) {
+            const variant = Math.floor(Math.random() * 3);
+            const podGroup = createSpaceCapsuleMesh(false, variant);
+
+            // Floating Letter Badge above capsule
+            const badge = createLetterBadge(letter);
+            badge.position.set(0, 2.4 / podGroup.scale.x, 0);
+            podGroup.add(badge);
+
+            const initialX = (Math.random() - 0.5) * 26;
+            const spawnY = 17 + Math.random() * 2.5;
+            podGroup.position.set(initialX, spawnY, 0);
+
+            return {
+                mesh: podGroup,
+                letter: letter,
+                speed: speed,
+                initialX: initialX,
+                driftAmp: driftAmp * (0.8 + Math.random() * 0.5),
+                driftPhase: Math.random() * Math.PI * 2,
+                driftFreq: 1.2 + Math.random() * 1.5,
+                isDestroyed: false
+            };
+        }
+
+        // -------------------------------------------------------------
+        // Explosion FX & Angled Laser Targeting
+        // -------------------------------------------------------------
+        function triggerExplosionFX(pos) {
+            // Subtle camera shake on hit for high-impact tactile feedback
+            cameraShake = Math.max(cameraShake, 0.42);
+
+            // 1. Explosive Dynamic PointLight Flash in 3D Scene
+            const expLight = new THREE.PointLight(0xffaa00, 10.0, 18);
+            expLight.position.copy(pos);
+            scene.add(expLight);
+
+            // Fade light out
+            debrisList.push({
+                mesh: expLight,
+                scaleSpeed: 0,
+                life: 0.25,
+                update: (d) => { expLight.intensity = d.life * 40.0; }
+            });
+
+            // 2. High-Density Sparks & Flames Burst
+            const particleCount = 65;
+            const pGeo = new THREE.BufferGeometry();
+            const pPos = new Float32Array(particleCount * 3);
+            const pVel = [];
+
+            for (let i = 0; i < particleCount; i++) {
+                pPos[i * 3] = pos.x;
+                pPos[i * 3 + 1] = pos.y;
+                pPos[i * 3 + 2] = pos.z;
+
+                const dir = new THREE.Vector3(
+                    (Math.random() - 0.5) * 2,
+                    (Math.random() - 0.5) * 2,
+                    (Math.random() - 0.5) * 2
+                ).normalize().multiplyScalar(0.4 + Math.random() * 0.85);
+
+                pVel.push(dir);
+            }
+
+            pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+            const pMat = new THREE.PointsMaterial({
+                color: Math.random() > 0.3 ? 0xffea00 : 0xff3300,
+                size: 0.85,
+                transparent: true,
+                opacity: 1.0,
+                blending: THREE.AdditiveBlending
+            });
+
+            const pSystem = new THREE.Points(pGeo, pMat);
+            scene.add(pSystem);
+            particleList.push({ system: pSystem, velocities: pVel, life: 1.0 });
+
+            // 3. Expanding Shockwave Ring
+            const ringGeo = new THREE.RingGeometry(0.2, 1.1, 32);
+            const ringMat = new THREE.MeshBasicMaterial({
+                color: 0x00f0ff,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.95
+            });
+            const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+            ringMesh.position.copy(pos);
+            scene.add(ringMesh);
+            debrisList.push({ mesh: ringMesh, scaleSpeed: 9.5, life: 0.32 });
+
+            // 4. Core Plasma Fireball Flash
+            const flareGeo = new THREE.SphereGeometry(1.6, 16, 16);
+            const flareMat = new THREE.MeshBasicMaterial({ color: 0xff5500, transparent: true, opacity: 1.0 });
+            const flare = new THREE.Mesh(flareGeo, flareMat);
+            flare.position.copy(pos);
+            scene.add(flare);
+            debrisList.push({ mesh: flare, scaleSpeed: 5.5, life: 0.28 });
+        }
+
+        function launchAngledDualLasers(targetPos, onHitCallback) {
+            sfx.playLaser();
+
+            const shipPos = playerCraft.position;
+            const dx = targetPos.x - shipPos.x;
+            const dy = targetPos.y - shipPos.y;
+            const targetAngle = Math.atan2(dx, dy);
+
+            // Rotate X-Wing Starfighter to aim directly at target enemy
+            playerCraft.rotation.z = -targetAngle * 0.75;
+
+            // Cannon Muzzle Flash at X-Wing wingtips
+            [-0.7, 0.7].forEach(offsetX => {
+                const flashGeo = new THREE.SphereGeometry(0.35, 12, 12);
+                const flashMat = new THREE.MeshBasicMaterial({ color: 0xff3366, transparent: true, opacity: 1.0 });
+                const flash = new THREE.Mesh(flashGeo, flashMat);
+                flash.position.set(shipPos.x + offsetX, shipPos.y + 0.4, shipPos.z);
+                scene.add(flash);
+                debrisList.push({ mesh: flash, scaleSpeed: 2.0, life: 0.12 });
+            });
+
+            // Firing Red Rebel Laser Bolts from X-Wing Cannon Tip Positions
+            let hitTriggered = false;
+
+            [-0.7, 0.7].forEach(offsetX => {
+                const laserGeo = new THREE.CylinderGeometry(0.09, 0.09, 2.4);
+                const laserMat = new THREE.MeshBasicMaterial({ color: 0xff0044 });
+                const laser = new THREE.Mesh(laserGeo, laserMat);
+
+                laser.position.set(shipPos.x + offsetX, shipPos.y + 0.4, shipPos.z);
+                laser.rotation.z = -targetAngle;
+                scene.add(laser);
+
+                laserList.push({
+                    mesh: laser,
+                    target: targetPos.clone(),
+                    speed: 65.0,
+                    onHit: () => {
+                        if (!hitTriggered) {
+                            hitTriggered = true;
+                            onHitCallback();
+                        }
+                    }
+                });
+            });
+        }
+
+        // -------------------------------------------------------------
+        // Game Logic & State Functions
+        // -------------------------------------------------------------
+        function setDifficulty(mode) {
+            currentMode = mode;
+            if (mode === 'easy') {
+                btnModeEasy.className = "hud-btn active py-4 px-4 rounded-2xl flex flex-col items-center justify-center";
+                btnModeHard.className = "hud-btn py-4 px-4 rounded-2xl flex flex-col items-center justify-center text-slate-300";
+                uiDiffTag.textContent = '新手';
+                uiDiffTag.className = 'text-emerald-400';
+            } else {
+                btnModeHard.className = "hud-btn active py-4 px-4 rounded-2xl flex flex-col items-center justify-center";
+                btnModeEasy.className = "hud-btn py-4 px-4 rounded-2xl flex flex-col items-center justify-center text-slate-300";
+                uiDiffTag.textContent = '王牌';
+                uiDiffTag.className = 'text-rose-400';
+            }
+        }
+
+        function startGame() {
+            sfx.init();
+
+            score = 0;
+            comboStreak = 0;
+            droppedCount = 0;
+            uiScore.textContent = '0';
+            uiCombo.textContent = '0x';
+            uiDropped.textContent = `0 / ${GAME_CONFIG.maxDropped}`;
+
+            enemyList.forEach(e => scene.remove(e.mesh));
+            laserList.forEach(l => scene.remove(l.mesh));
+            particleList.forEach(p => scene.remove(p.system));
+            debrisList.forEach(d => scene.remove(d.mesh));
+            enemyList = [];
+            laserList = [];
+            particleList = [];
+            debrisList = [];
+
+            isPlaying = true;
+            isPaused = false;
+            lastSpawnTime = performance.now();
+
+            startModal.classList.add('hidden');
+            gameoverModal.classList.add('hidden');
+        }
+
+        function triggerShieldBreach(enemy) {
+            sfx.playBreach();
+            droppedCount++;
+            comboStreak = 0;
+            uiCombo.textContent = '0x';
+            uiDropped.textContent = `${droppedCount} / ${GAME_CONFIG.maxDropped}`;
+
+            damageOverlay.classList.remove('active');
+            void damageOverlay.offsetWidth;
+            damageOverlay.classList.add('active');
+            cameraShake = 0.95;
+
+            triggerExplosionFX(enemy.mesh.position);
+            scene.remove(enemy.mesh);
+
+            if (droppedCount >= GAME_CONFIG.maxDropped) {
+                gameOver();
+            }
+        }
+
+        function gameOver() {
+            isPlaying = false;
+
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('vr_typing_blaster_best', bestScore.toString());
+                uiBestScore.textContent = bestScore;
+            }
+
+            finalScore.textContent = score;
+            finalBest.textContent = bestScore;
+            gameoverModal.classList.remove('hidden');
+        }
+
+        function showComboNotification(streak) {
+            comboVal.textContent = `${streak}x COMBO!`;
+            comboContainer.classList.remove('hidden');
+            sfx.playComboChime();
+            setTimeout(() => {
+                comboContainer.classList.add('hidden');
+            }, 850);
+        }
+
+        function spawnEnemyShip() {
+            const config = GAME_CONFIG[currentMode];
+            const letter = ALPHABET[Math.floor(Math.random() * ALPHABET.length)];
+            const speed = config.speedMin + Math.random() * (config.speedMax - config.speedMin);
+
+            const enemy = createEnemySpaceship(letter, speed, config.driftAmp);
+            scene.add(enemy.mesh);
+            enemyList.push(enemy);
+        }
+
+        // Typing Keydown Listener
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && isPlaying) {
+                isPaused = !isPaused;
+                btnPause.textContent = isPaused ? 'RESUME' : 'PAUSE [ESC]';
+                return;
+            }
+
+            if (!isPlaying || isPaused) return;
+
+            const key = e.key.toUpperCase();
+            if (!ALPHABET.includes(key)) return;
+
+            // Target Priority: Pick enemy closest to defense line (Lowest Y)
+            const matchingEnemies = enemyList.filter(e => !e.isDestroyed && e.letter === key);
+
+            if (matchingEnemies.length > 0) {
+                matchingEnemies.sort((a, b) => a.mesh.position.y - b.mesh.position.y);
+                const target = matchingEnemies[0];
+                target.isDestroyed = true;
+
+                launchAngledDualLasers(target.mesh.position, () => {
+                    sfx.playExplosion();
+                    triggerExplosionFX(target.mesh.position);
+
+                    scene.remove(target.mesh);
+                    const idx = enemyList.indexOf(target);
+                    if (idx !== -1) enemyList.splice(idx, 1);
+
+                    comboStreak++;
+                    const multiplier = Math.min(Math.floor(comboStreak / 5) + 1, 5);
+                    score += 1 * multiplier;
+
+                    uiScore.textContent = score;
+                    uiCombo.textContent = `${comboStreak}x`;
+
+                    if (comboStreak > 0 && comboStreak % 5 === 0) {
+                        showComboNotification(comboStreak);
+                    }
+                });
+            }
+        });
+
+        // -------------------------------------------------------------
+        // Main WebGL & Animation Loop
+        // -------------------------------------------------------------
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const delta = clock.getDelta();
+            const elapsedTime = clock.getElapsedTime();
+
+            // 1. Parallax Mouse Camera Pitch/Yaw
+            targetCamX = mouseX * 3.8;
+            targetCamY = -1 + mouseY * 2.5;
+            camera.position.x += (targetCamX - camera.position.x) * 0.05;
+            camera.position.y += (targetCamY - camera.position.y) * 0.05;
+
+            if (cameraShake > 0) {
+                camera.position.x += (Math.random() - 0.5) * cameraShake;
+                camera.position.y += (Math.random() - 0.5) * cameraShake;
+                cameraShake *= 0.88;
+            }
+
+            // 2. VR Speed Streaks Forward Simulation (+Z)
+            const streakArr = streakGeo.attributes.position.array;
+            // 動態背景高速算式：基速提升，並隨 Combo 連擊進一步極速噴射
+            const currentSpeedMult = isPlaying ? (4.8 + Math.min(comboStreak * 0.25, 3.5)) : 1.8;
+            for (let i = 0; i < streakCount; i++) {
+                streakArr[i * 3 + 2] += streakVel[i] * currentSpeedMult;
+                if (streakArr[i * 3 + 2] > 35) {
+                    streakArr[i * 3 + 2] = -400;
+                }
+            }
+            streakGeo.attributes.position.needsUpdate = true;
+
+            // 3. Gameplay Mechanics Loop
+            if (isPlaying && !isPaused) {
+                const config = GAME_CONFIG[currentMode];
+
+                if (performance.now() - lastSpawnTime > config.spawnInterval) {
+                    spawnEnemyShip();
+                    lastSpawnTime = performance.now();
+                }
+
+                for (let i = enemyList.length - 1; i >= 0; i--) {
+                    const enemy = enemyList[i];
+                    
+                    enemy.mesh.position.y -= enemy.speed * delta;
+                    enemy.mesh.position.x = enemy.initialX + Math.sin(elapsedTime * enemy.driftFreq + enemy.driftPhase) * enemy.driftAmp;
+                    enemy.mesh.rotation.y += delta * 1.2;
+
+                    if (enemy.mesh.position.y <= defenseLineY) {
+                        triggerShieldBreach(enemy);
+                        enemyList.splice(i, 1);
+                    }
+                }
+
+                // Player Craft dynamic subtle tilt
+                playerCraft.rotation.z = -mouseX * 0.35;
+                playerCraft.rotation.x = mouseY * 0.15;
+            }
+
+            // 4. Update Angled Lasers
+            for (let i = laserList.length - 1; i >= 0; i--) {
+                const laser = laserList[i];
+                const dir = new THREE.Vector3().subVectors(laser.target, laser.mesh.position).normalize();
+                const dist = laser.mesh.position.distanceTo(laser.target);
+
+                if (dist < 1.5) {
+                    scene.remove(laser.mesh);
+                    laser.onHit();
+                    laserList.splice(i, 1);
+                } else {
+                    laser.mesh.position.addScaledVector(dir, laser.speed * delta);
+                }
+            }
+
+            // 5. Update Sparks & Particles
+            for (let i = particleList.length - 1; i >= 0; i--) {
+                const p = particleList[i];
+                p.life -= delta * 2.4;
+
+                if (p.life <= 0) {
+                    scene.remove(p.system);
+                    particleList.splice(i, 1);
+                } else {
+                    const arr = p.system.geometry.attributes.position.array;
+                    for (let j = 0; j < p.velocities.length; j++) {
+                        arr[j * 3] += p.velocities[j].x;
+                        arr[j * 3 + 1] += p.velocities[j].y;
+                        arr[j * 3 + 2] += p.velocities[j].z;
+                    }
+                    p.system.geometry.attributes.position.needsUpdate = true;
+                    p.system.material.opacity = p.life;
+                }
+            }
+
+            // 6. Update Debris Shockwaves & Flashes
+            for (let i = debrisList.length - 1; i >= 0; i--) {
+                const d = debrisList[i];
+                d.life -= delta * 2.5;
+                if (d.life <= 0) {
+                    scene.remove(d.mesh);
+                    debrisList.splice(i, 1);
+                } else {
+                    if (d.scaleSpeed) d.mesh.scale.addScalar(d.scaleSpeed * delta);
+                    if (d.update) d.update(d, delta);
+                    if (d.mesh.material) d.mesh.material.opacity = d.life;
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // -------------------------------------------------------------
+        // UI Listeners
+        // -------------------------------------------------------------
+        btnModeEasy.addEventListener('click', () => setDifficulty('easy'));
+        btnModeHard.addEventListener('click', () => setDifficulty('hard'));
+        btnStartGame.addEventListener('click', startGame);
+        btnRestart.addEventListener('click', startGame);
+        btnPause.addEventListener('click', () => {
+            if (!isPlaying) return;
+            isPaused = !isPaused;
+            btnPause.textContent = isPaused ? 'RESUME' : 'PAUSE [ESC]';
+        });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        window.onload = function() {
+            animate();
+        };
+    </script>
+</body>
+</html>
